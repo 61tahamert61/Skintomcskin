@@ -130,6 +130,7 @@ fun SkinScreen() {
     var px by remember { mutableStateOf(0f) }
     var py by remember { mutableStateOf(-0.7f) }
     var zoom by remember { mutableStateOf(1f) }
+    var sz by remember { mutableStateOf(2) }
 
     fun setMode(m: Mode) {
         mode = m
@@ -153,10 +154,10 @@ fun SkinScreen() {
     }
 
     val pix = remember(src) { src?.let { toPix(it) } }
-    val skin = remember(src, mode, px, py, zoom) {
+    val skin = remember(src, mode, px, py, zoom, sz) {
         val s = src
         val p = pix
-        if (s == null || p == null) null else makeSkin(s, p, mode, px, py, zoom)
+        if (s == null || p == null) null else makeSkin(s, p, mode, px, py, zoom, sz)
     }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -202,10 +203,10 @@ fun SkinScreen() {
             }
         } else {
             Panel {
-                val s = skin
-                if (s != null) {
-                    val front = remember(s) { frontPreview(s) }
-                    val back = remember(s) { backPreview(s) }
+                val cur = skin
+                if (cur != null) {
+                    val front = remember(cur) { frontPreview(cur) }
+                    val back = remember(cur) { backPreview(cur) }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly
@@ -259,15 +260,107 @@ fun SkinScreen() {
                 val hint = when (mode) {
                     Mode.PORTRE -> "Kişi fotoğrafı: kafa ve gövde resimden alınır, bacaklar pantolon rengiyle dolar."
                     Mode.BOYDAN -> "Önden boydan karakter resmi: resim kafa, kol, gövde ve bacaklara bölünür."
-                    Mode.SKIN -> "Hazır skin dosyası: olduğu gibi taşınır, eski 64×32 skinler 64×64'e çevrilir."
+                    Mode.SKIN -> "Hazır skin dosyası: olduğu gibi taşınır, eski 64×32 skinler yeni düzene çevrilir."
                 }
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = muted, textAlign = TextAlign.Center)
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Skin boyutu",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for ((label, v) in listOf("64" to 1, "128" to 2, "256" to 4, "512" to 8)) {
+                        if (sz == v) {
+                            Button(
+                                onClick = { sz = v },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp)
+                            ) { Text(label) }
+                        } else {
+                            OutlinedButton(
+                                onClick = { sz = v },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp)
+                            ) { Text(label) }
+                        }
+                    }
+                }
             }
 
             if (mode != Mode.SKIN) {
                 Spacer(Modifier.height(12.dp))
                 Panel {
                     Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Kırp ve ayarla",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        TextButton(onClick = { setMode(mode) }) { Text("Sıfırla") }
+                    }
+                    Text("Yatay", color = muted, modifier = Modifier.fillMaxWidth())
+                    Slider(
+                        value = px,
+                        onValueChange = { px = it },
+                        valueRange = -1f..1f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Dikey", color = muted, modifier = Modifier.fillMaxWidth())
+                    Slider(
+                        value = py,
+                        onValueChange = { py = it },
+                        valueRange = -1f..1f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Yakınlık", color = muted, modifier = Modifier.fillMaxWidth())
+                    Slider(
+                        value = zoom,
+                        onValueChange = { zoom = it },
+                        valueRange = 1f..3f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            val out = skin
+            if (out != null) {
+                Button(
+                    onClick = {
+                        val ok = saveSkin(context, out)
+                        Toast.makeText(
+                            context,
+                            if (ok) "Galeriye kaydedildi" else "Kaydedilemedi",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Galeriye kaydet") }
+                Spacer(Modifier.height(8.dp))
+            }
+            OutlinedButton(
+                onClick = { picker.launch("image/*") },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Başka resim seç") }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
