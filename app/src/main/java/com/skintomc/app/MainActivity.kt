@@ -1,272 +1,316 @@
 package com.skintomc.app
 
+import android.content.ContentValues
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import android.os.Build
+import android.provider.MediaStore
 
-private val SkinColors = darkColorScheme(
-    primary = Color(0xFF6BBF59),
-    onPrimary = Color(0xFF0B2A06),
-    secondary = Color(0xFF8AB4F8),
-    background = Color(0xFF151518),
-    onBackground = Color(0xFFECECF1),
-    surface = Color(0xFF222227),
-    onSurface = Color(0xFFECECF1),
-    surfaceVariant = Color(0xFF2E2E35),
-    onSurfaceVariant = Color(0xFFA0A0AB),
-    outline = Color(0xFF4A4A55)
-)
+enum class Mode { PORTRE, BOYDAN, SKIN }
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme(colorScheme = SkinColors) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    SkinScreen()
-                }
-            }
-        }
-    }
+class Pix(val w: Int, val h: Int, val d: IntArray)
+
+fun looksLikeSkin(b: Bitmap): Boolean {
+    val ok = listOf(64, 128, 256, 512)
+    return (b.width == b.height && b.width in ok) || (b.width == 2 * b.height && b.width in ok)
 }
 
-@Composable
-fun Panel(content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
-fun PreviewPane(title: String, bmp: Bitmap) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF2E3A4A))
-                .padding(10.dp)
-        ) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = title,
-                filterQuality = FilterQuality.None,
-                modifier = Modifier.size(100.dp, 200.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun SkinScreen() {
-    val context = LocalContext.current
-    var src by remember { mutableStateOf<Bitmap?>(null) }
-    var mode by remember { mutableStateOf(Mode.PORTRE) }
-    var px by remember { mutableStateOf(0f) }
-    var py by remember { mutableStateOf(-0.7f) }
-    var zoom by remember { mutableStateOf(1f) }
-    var sz by remember { mutableStateOf(2) }
-
-    fun setMode(m: Mode) {
-        mode = m
-        px = 0f
-        zoom = 1f
-        py = if (m == Mode.PORTRE) -0.7f else 0f
-    }
-
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val bmp = loadBitmap(context, uri)
-            if (bmp != null) {
-                src = bmp
-                setMode(if (looksLikeSkin(bmp)) Mode.SKIN else Mode.PORTRE)
-            } else {
-                Toast.makeText(context, "Fotoğraf açılamadı", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    val pix = remember(src) { src?.let { toPix(it) } }
-    val skin = remember(src, mode, px, py, zoom, sz) {
-        val s = src
-        val p = pix
-        if (s == null || p == null) null else makeSkin(s, p, mode, px, py, zoom, sz)
-    }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Skin Maker",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            "Resmi Minecraft skin'ine çevir",
-            style = MaterialTheme.typography.bodyMedium,
-            color = muted
-        )
-        Spacer(Modifier.height(20.dp))
-
-        if (src == null) {
-            Panel {
-                Text(
-                    "Başlamak için bir resim seç",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Kişi fotoğrafı, boydan karakter resmi ya da hazır bir skin dosyası olabilir. Her şey telefonunda işlenir.",
-                    textAlign = TextAlign.Center,
-                    color = muted
-                )
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = { picker.launch("image/*") },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Resim seç") }
+fun loadBitmap(context: Context, uri: Uri): Bitmap? {
+    return try {
+        if (Build.VERSION.SDK_INT >= 28) {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
         } else {
-            Panel {
-                val cur = skin
-                if (cur != null) {
-                    val front = remember(cur) { frontPreview(cur) }
-                    val back = remember(cur) { backPreview(cur) }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        PreviewPane("Ön", front)
-                        PreviewPane("Arka", back)
-                    }
-                } else {
-                    Text(
-                        "Bu resim skin dosyası gibi görünmüyor. Skin dosyası kare ya da 2:1 olmalı.",
-                        textAlign = TextAlign.Center,
-                        color = muted
-                    )
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+fun toPix(b: Bitmap): Pix {
+    val k = minOf(1f, 512f / maxOf(b.width, b.height))
+    val sb = if (k < 1f) {
+        Bitmap.createScaledBitmap(
+            b,
+            (b.width * k).toInt().coerceAtLeast(1),
+            (b.height * k).toInt().coerceAtLeast(1),
+            true
+        )
+    } else {
+        b
+    }
+    val d = IntArray(sb.width * sb.height)
+    sb.getPixels(d, 0, sb.width, 0, 0, sb.width, sb.height)
+    return Pix(sb.width, sb.height, d)
+}
+
+// Kaynak resmin bir bolgesini tw x th piksele indirger (alfa agirlikli ortalama)
+fun sample(p: Pix, fx: Float, fy: Float, fw: Float, fh: Float, tw: Int, th: Int): IntArray {
+    val out = IntArray(tw * th)
+    for (ty in 0 until th) {
+        for (tx in 0 until tw) {
+            val x0 = ((fx + fw * tx / tw) * p.w).toInt().coerceIn(0, p.w - 1)
+            val x1 = ((fx + fw * (tx + 1) / tw) * p.w).toInt().coerceIn(x0 + 1, p.w)
+            val y0 = ((fy + fh * ty / th) * p.h).toInt().coerceIn(0, p.h - 1)
+            val y1 = ((fy + fh * (ty + 1) / th) * p.h).toInt().coerceIn(y0 + 1, p.h)
+            var r = 0L
+            var g = 0L
+            var b = 0L
+            var n = 0L
+            for (y in y0 until y1) {
+                for (x in x0 until x1) {
+                    val c = p.d[y * p.w + x]
+                    val a = Color.alpha(c).toLong()
+                    r += Color.red(c) * a
+                    g += Color.green(c) * a
+                    b += Color.blue(c) * a
+                    n += a
                 }
             }
+            out[ty * tw + tx] = if (n == 0L) {
+                Color.WHITE
+            } else {
+                Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+            }
+        }
+    }
+    return out
+}
 
-            Spacer(Modifier.height(12.dp))
-            Panel {
-                Text(
-                    "Resim türü",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    for (m in Mode.values()) {
-                        val label = when (m) {
-                            Mode.PORTRE -> "Portre"
-                            Mode.BOYDAN -> "Boydan"
-                            Mode.SKIN -> "Skin"
-                        }
-                        if (mode == m) {
-                            Button(
-                                onClick = { setMode(m) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp)
-                            ) { Text(label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = { setMode(m) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp)
-                            ) { Text(label) }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                val hint = when (mode) {
-                    Mode.PORTRE -> "Kişi fotoğrafı: kafa ve gövde resimden alınır, bacaklar pantolon rengiyle dolar."
-                    Mode.BOYDAN -> "Önden boydan karakter resmi: resim kafa, kol, gövde ve bacaklara bölünür."
-                    Mode.SKIN -> "Hazır skin dosyası: olduğu gibi taşınır, eski 64×32 skinler yeni düzene çevrilir."
-                }
-                Text(
-                    hint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = muted,
-                    textAlign = TextAlign.Center
+fun avg(c: IntArray): Int {
+    var r = 0
+    var g = 0
+    var b = 0
+    for (v in c) {
+        r += Color.red(v)
+        g += Color.green(v)
+        b += Color.blue(v)
+    }
+    val n = c.size.coerceAtLeast(1)
+    return Color.rgb(r / n, g / n, b / n)
+}
+
+fun darken(c: Int, f: Float): Int {
+    return Color.rgb(
+        (Color.red(c) * f).toInt(),
+        (Color.green(c) * f).toInt(),
+        (Color.blue(c) * f).toInt()
+    )
+}
+
+fun sub(c: IntArray, rowW: Int, x0: Int, y0: Int, w: Int, h: Int): IntArray {
+    val out = IntArray(w * h)
+    for (j in 0 until h) {
+        for (i in 0 until w) {
+            out[j * w + i] = c[(y0 + j) * rowW + x0 + i]
+        }
+    }
+    return out
+}
+
+fun fillRect(skin: Bitmap, x: Int, y: Int, w: Int, h: Int, c: Int) {
+    for (j in 0 until h) {
+        for (i in 0 until w) {
+            skin.setPixel(x + i, y + j, c)
+        }
+    }
+}
+
+fun putRect(skin: Bitmap, x: Int, y: Int, w: Int, h: Int, c: IntArray) {
+    for (j in 0 until h) {
+        for (i in 0 until w) {
+            skin.setPixel(x + i, y + j, c[j * w + i])
+        }
+    }
+}
+
+// Minecraft kutu yerlesimi (64'luk birimlerle verilir, s ile olceklenir)
+fun box(
+    skin: Bitmap, s: Int, ox: Int, oy: Int, w: Int, d: Int, h: Int,
+    front: IntArray, other: Int
+) {
+    fillRect(skin, (ox + d) * s, oy * s, w * s, d * s, other)
+    fillRect(skin, (ox + d + w) * s, oy * s, w * s, d * s, other)
+    fillRect(skin, ox * s, (oy + d) * s, d * s, h * s, other)
+    putRect(skin, (ox + d) * s, (oy + d) * s, w * s, h * s, front)
+    fillRect(skin, (ox + d + w) * s, (oy + d) * s, d * s, h * s, other)
+    fillRect(skin, (ox + 2 * d + w) * s, (oy + d) * s, w * s, h * s, other)
+}
+
+fun mirrorFace(skin: Bitmap, sx: Int, sy: Int, dx: Int, dy: Int, w: Int, h: Int) {
+    for (j in 0 until h) {
+        for (i in 0 until w) {
+            skin.setPixel(dx + (w - 1 - i), dy + j, skin.getPixel(sx + i, sy + j))
+        }
+    }
+}
+
+// Sag uzvu aynalayip sol uzva kopyalar (eski 64x32 -> yeni duzen)
+fun mirrorBox(
+    skin: Bitmap, s: Int, ox: Int, oy: Int, nx: Int, ny: Int, w: Int, d: Int, h: Int
+) {
+    mirrorFace(skin, (ox + d) * s, oy * s, (nx + d) * s, ny * s, w * s, d * s)
+    mirrorFace(skin, (ox + d + w) * s, oy * s, (nx + d + w) * s, ny * s, w * s, d * s)
+    mirrorFace(skin, (ox + d + w) * s, (oy + d) * s, nx * s, (ny + d) * s, d * s, h * s)
+    mirrorFace(skin, ox * s, (oy + d) * s, (nx + d + w) * s, (ny + d) * s, d * s, h * s)
+    mirrorFace(skin, (ox + d) * s, (oy + d) * s, (nx + d) * s, (ny + d) * s, w * s, h * s)
+    mirrorFace(
+        skin, (ox + 2 * d + w) * s, (oy + d) * s,
+        (nx + 2 * d + w) * s, (ny + d) * s, w * s, h * s
+    )
+}
+
+fun buildSkin(
+    s: Int, head: IntArray, body: IntArray, rArm: IntArray,
+    lArm: IntArray, rLeg: IntArray, lLeg: IntArray
+): Bitmap {
+    val skin = Bitmap.createBitmap(64 * s, 64 * s, Bitmap.Config.ARGB_8888)
+    box(skin, s, 0, 0, 8, 8, 8, head, avg(head.copyOfRange(0, 8 * s * s)))
+    box(skin, s, 16, 16, 8, 4, 12, body, avg(body))
+    box(skin, s, 40, 16, 4, 4, 12, rArm, avg(rArm))
+    box(skin, s, 32, 48, 4, 4, 12, lArm, avg(lArm))
+    box(skin, s, 0, 16, 4, 4, 12, rLeg, avg(rLeg))
+    box(skin, s, 16, 48, 4, 4, 12, lLeg, avg(lLeg))
+    return skin
+}
+
+// s: 1 = 64, 2 = 128, 4 = 256, 8 = 512
+fun makeSkin(
+    src: Bitmap, p: Pix, mode: Mode, px: Float, py: Float, zoom: Float, s: Int = 2
+): Bitmap? {
+    return when (mode) {
+        Mode.SKIN -> portSkin(src, s)
+        Mode.PORTRE -> portrait(p, s, px, py, zoom)
+        Mode.BOYDAN -> fullBody(p, s, px, py, zoom)
+    }
+}
+
+// Baska bir skin dosyasini oldugu gibi tasir
+fun portSkin(src: Bitmap, s: Int): Bitmap? {
+    val w = src.width
+    val h = src.height
+    val legacy = w == 2 * h
+    if (!(w == h || legacy)) return null
+    val n = 64 * s
+    val skin = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+    val rows = if (legacy) n / 2 else n
+    for (y in 0 until rows) {
+        for (x in 0 until n) {
+            val sx = (x * w / n + w / (2 * n)).coerceIn(0, w - 1)
+            val sy = (y * h / rows + h / (2 * rows)).coerceIn(0, h - 1)
+            skin.setPixel(x, y, src.getPixel(sx, sy))
+        }
+    }
+    if (legacy) {
+        mirrorBox(skin, s, 40, 16, 32, 48, 4, 4, 12)
+        mirrorBox(skin, s, 0, 16, 16, 48, 4, 4, 12)
+    }
+    return skin
+}
+
+// Kisi fotografi: kafa kutusu + altindaki govde
+fun portrait(p: Pix, s: Int, px: Float, py: Float, zoom: Float): Bitmap {
+    val hs = minOf(0.62f * p.w, 0.45f * p.h) / zoom
+    val hx = (p.w - hs) * (px + 1f) / 2f
+    val hy = (p.h - hs) * (py + 1f) / 2f
+    val head = sample(p, hx / p.w, hy / p.h, hs / p.w, hs / p.h, 8 * s, 8 * s)
+    val ty = minOf(hy + hs, 0.8f * p.h)
+    val torso = sample(p, 0f, ty / p.h, 1f, (p.h - ty) / p.h, 16 * s, 12 * s)
+    val body = sub(torso, 16 * s, 4 * s, 0, 8 * s, 12 * s)
+    val rArm = sub(torso, 16 * s, 0, 0, 4 * s, 12 * s)
+    val lArm = sub(torso, 16 * s, 12 * s, 0, 4 * s, 12 * s)
+    val bottom = body.copyOfRange(body.size - 2 * s * 8 * s, body.size)
+    val pants = darken(avg(bottom), 0.7f)
+    val leg = IntArray(4 * s * 12 * s) { pants }
+    return buildSkin(s, head, body, rArm, lArm, leg, leg)
+}
+
+// Boydan karakter: resim 16x32'lik figure bolunur
+fun fullBody(p: Pix, s: Int, px: Float, py: Float, zoom: Float): Bitmap {
+    val rh = minOf(p.h.toFloat(), 2f * p.w) / zoom
+    val rw = rh / 2f
+    val x0 = (p.w - rw) * (px + 1f) / 2f
+    val y0 = (p.h - rh) * (py + 1f) / 2f
+    val g = sample(p, x0 / p.w, y0 / p.h, rw / p.w, rh / p.h, 16 * s, 32 * s)
+    val rowW = 16 * s
+    return buildSkin(
+        s,
+        sub(g, rowW, 4 * s, 0, 8 * s, 8 * s),
+        sub(g, rowW, 4 * s, 8 * s, 8 * s, 12 * s),
+        sub(g, rowW, 0, 8 * s, 4 * s, 12 * s),
+        sub(g, rowW, 12 * s, 8 * s, 4 * s, 12 * s),
+        sub(g, rowW, 4 * s, 20 * s, 4 * s, 12 * s),
+        sub(g, rowW, 8 * s, 20 * s, 4 * s, 12 * s)
+    )
+}
+
+fun preview(skin: Bitmap, back: Boolean): Bitmap {
+    val s = skin.width / 64
+    val out = Bitmap.createBitmap(16 * s, 32 * s, Bitmap.Config.ARGB_8888)
+    val from: IntArray = if (back) {
+        intArrayOf(24, 8, 32, 20, 44, 52, 52, 20, 28, 52, 12, 20)
+    } else {
+        intArrayOf(8, 8, 20, 20, 44, 20, 36, 52, 4, 20, 20, 52)
+    }
+    val to = intArrayOf(
+        4, 0, 8, 8,
+        4, 8, 8, 12,
+        0, 8, 4, 12,
+        12, 8, 4, 12,
+        4, 20, 4, 12,
+        8, 20, 4, 12
+    )
+    for (i in 0 until 6) {
+        val sx = from[i * 2]
+        val sy = from[i * 2 + 1]
+        val dx = to[i * 4]
+        val dy = to[i * 4 + 1]
+        val w = to[i * 4 + 2]
+        val h = to[i * 4 + 3]
+        for (y in 0 until h * s) {
+            for (x in 0 until w * s) {
+                out.setPixel(dx * s + x, dy * s + y, skin.getPixel(sx * s + x, sy * s + y))
+            }
+        }
+    }
+    return out
+}
+
+fun frontPreview(skin: Bitmap): Bitmap {
+    return preview(skin, false)
+}
+
+fun backPreview(skin: Bitmap): Bitmap {
+    return preview(skin, true)
+}
+
+fun saveSkin(context: Context, skin: Bitmap): Boolean {
+    if (Build.VERSION.SDK_INT < 29) return false
+    val values = ContentValues()
+    values.put(
+        MediaStore.Images.Media.DISPLAY_NAME,
+        "skin_" + skin.width + "_" + System.currentTimeMillis() + ".png"
+    )
+    values.put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+    values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SkinMaker")
+    val uri = context.contentResolver.insert(
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+    ) ?: return false
+    return try {
+        val stream = context.contentResolver.openOutputStream(uri) ?: return false
+        stream.use { skin.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    } catch (e: Exception) {
+        false
+    }
+}
+enter
                 )
 
                 Spacer(Modifier.height(16.dp))
