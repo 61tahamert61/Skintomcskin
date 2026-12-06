@@ -104,14 +104,17 @@ fun put(skin: Bitmap, x: Int, y: Int, w: Int, h: Int, c: IntArray) {
     for (j in 0 until h) for (i in 0 until w) skin.setPixel(x + i, y + j, c[j * w + i])
 }
 
-// Minecraft kutu yerleşimi: üst, alt, sağ, ön, sol, arka
-fun box(skin: Bitmap, ox: Int, oy: Int, w: Int, d: Int, h: Int, front: IntArray, other: Int) {
-    fill(skin, ox + d, oy, w, d, other)
-    fill(skin, ox + d + w, oy, w, d, other)
-    fill(skin, ox, oy + d, d, h, other)
-    put(skin, ox + d, oy + d, w, h, front)
-    fill(skin, ox + d + w, oy + d, d, h, other)
-    fill(skin, ox + 2 * d + w, oy + d, w, h, other)
+// Minecraft kutu yerleşimi (64'lük birimlerle verilir, s ile ölçeklenir)
+fun box(
+    skin: Bitmap, s: Int, ox: Int, oy: Int, w: Int, d: Int, h: Int,
+    front: IntArray, other: Int
+) {
+    fill(skin, (ox + d) * s, oy * s, w * s, d * s, other)
+    fill(skin, (ox + d + w) * s, oy * s, w * s, d * s, other)
+    fill(skin, ox * s, (oy + d) * s, d * s, h * s, other)
+    put(skin, (ox + d) * s, (oy + d) * s, w * s, h * s, front)
+    fill(skin, (ox + d + w) * s, (oy + d) * s, d * s, h * s, other)
+    fill(skin, (ox + 2 * d + w) * s, (oy + d) * s, w * s, h * s, other)
 }
 
 fun mirrorFace(skin: Bitmap, sx: Int, sy: Int, dx: Int, dy: Int, w: Int, h: Int) {
@@ -121,94 +124,107 @@ fun mirrorFace(skin: Bitmap, sx: Int, sy: Int, dx: Int, dy: Int, w: Int, h: Int)
 }
 
 // Sağ uzvu aynalayıp sol uzva kopyalar (eski 64x32 -> 64x64 dönüşümü)
-fun mirrorBox(skin: Bitmap, ox: Int, oy: Int, nx: Int, ny: Int, w: Int, d: Int, h: Int) {
-    mirrorFace(skin, ox + d, oy, nx + d, ny, w, d)
-    mirrorFace(skin, ox + d + w, oy, nx + d + w, ny, w, d)
-    mirrorFace(skin, ox + d + w, oy + d, nx, ny + d, d, h)
-    mirrorFace(skin, ox, oy + d, nx + d + w, ny + d, d, h)
-    mirrorFace(skin, ox + d, oy + d, nx + d, ny + d, w, h)
-    mirrorFace(skin, ox + 2 * d + w, oy + d, nx + 2 * d + w, ny + d, w, h)
+fun mirrorBox(
+    skin: Bitmap, s: Int, ox: Int, oy: Int, nx: Int, ny: Int, w: Int, d: Int, h: Int
+) {
+    mirrorFace(skin, (ox + d) * s, oy * s, (nx + d) * s, ny * s, w * s, d * s)
+    mirrorFace(skin, (ox + d + w) * s, oy * s, (nx + d + w) * s, ny * s, w * s, d * s)
+    mirrorFace(skin, (ox + d + w) * s, (oy + d) * s, nx * s, (ny + d) * s, d * s, h * s)
+    mirrorFace(skin, ox * s, (oy + d) * s, (nx + d + w) * s, (ny + d) * s, d * s, h * s)
+    mirrorFace(skin, (ox + d) * s, (oy + d) * s, (nx + d) * s, (ny + d) * s, w * s, h * s)
+    mirrorFace(
+        skin, (ox + 2 * d + w) * s, (oy + d) * s,
+        (nx + 2 * d + w) * s, (ny + d) * s, w * s, h * s
+    )
 }
 
 fun build(
-    head: IntArray, body: IntArray, rArm: IntArray,
+    s: Int, head: IntArray, body: IntArray, rArm: IntArray,
     lArm: IntArray, rLeg: IntArray, lLeg: IntArray
 ): Bitmap {
-    val skin = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-    box(skin, 0, 0, 8, 8, 8, head, avg(head.copyOfRange(0, 8)))
-    box(skin, 16, 16, 8, 4, 12, body, avg(body))
-    box(skin, 40, 16, 4, 4, 12, rArm, avg(rArm))
-    box(skin, 32, 48, 4, 4, 12, lArm, avg(lArm))
-    box(skin, 0, 16, 4, 4, 12, rLeg, avg(rLeg))
-    box(skin, 16, 48, 4, 4, 12, lLeg, avg(lLeg))
+    val skin = Bitmap.createBitmap(64 * s, 64 * s, Bitmap.Config.ARGB_8888)
+    box(skin, s, 0, 0, 8, 8, 8, head, avg(head.copyOfRange(0, 8 * s * s)))
+    box(skin, s, 16, 16, 8, 4, 12, body, avg(body))
+    box(skin, s, 40, 16, 4, 4, 12, rArm, avg(rArm))
+    box(skin, s, 32, 48, 4, 4, 12, lArm, avg(lArm))
+    box(skin, s, 0, 16, 4, 4, 12, rLeg, avg(rLeg))
+    box(skin, s, 16, 48, 4, 4, 12, lLeg, avg(lLeg))
     return skin
 }
 
-fun makeSkin(src: Bitmap, p: Pix, mode: Mode, px: Float, py: Float, zoom: Float): Bitmap? =
+// s = 1 -> 64x64, s = 2 -> 128x128
+fun makeSkin(
+    src: Bitmap, p: Pix, mode: Mode, px: Float, py: Float, zoom: Float, s: Int = 2
+): Bitmap? =
     when (mode) {
-        Mode.SKIN -> portSkin(src)
-        Mode.PORTRE -> portrait(p, px, py, zoom)
-        Mode.BOYDAN -> fullBody(p, px, py, zoom)
+        Mode.SKIN -> portSkin(src, s)
+        Mode.PORTRE -> portrait(p, s, px, py, zoom)
+        Mode.BOYDAN -> fullBody(p, s, px, py, zoom)
     }
 
 // Başka bir skin dosyasını olduğu gibi taşır
-fun portSkin(src: Bitmap): Bitmap? {
+fun portSkin(src: Bitmap, s: Int): Bitmap? {
     val w = src.width
     val h = src.height
     val legacy = w == 2 * h
     if (!(w == h || legacy)) return null
-    val skin = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-    val rows = if (legacy) 32 else 64
-    for (y in 0 until rows) for (x in 0 until 64) {
-        val sx = (x * w / 64 + w / 128).coerceIn(0, w - 1)
+    val n = 64 * s
+    val skin = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+    val rows = if (legacy) n / 2 else n
+    for (y in 0 until rows) for (x in 0 until n) {
+        val sx = (x * w / n + w / (2 * n)).coerceIn(0, w - 1)
         val sy = (y * h / rows + h / (2 * rows)).coerceIn(0, h - 1)
         skin.setPixel(x, y, src.getPixel(sx, sy))
     }
     if (legacy) {
-        mirrorBox(skin, 40, 16, 32, 48, 4, 4, 12)
-        mirrorBox(skin, 0, 16, 16, 48, 4, 4, 12)
+        mirrorBox(skin, s, 40, 16, 32, 48, 4, 4, 12)
+        mirrorBox(skin, s, 0, 16, 16, 48, 4, 4, 12)
     }
     return skin
 }
 
 // Kişi fotoğrafı: kafa kutusu + altındaki gövde
-fun portrait(p: Pix, px: Float, py: Float, zoom: Float): Bitmap {
+fun portrait(p: Pix, s: Int, px: Float, py: Float, zoom: Float): Bitmap {
     val hs = minOf(0.62f * p.w, 0.45f * p.h) / zoom
     val hx = (p.w - hs) * (px + 1f) / 2f
     val hy = (p.h - hs) * (py + 1f) / 2f
-    val head = sample(p, hx / p.w, hy / p.h, hs / p.w, hs / p.h, 8, 8)
+    val head = sample(p, hx / p.w, hy / p.h, hs / p.w, hs / p.h, 8 * s, 8 * s)
     val ty = minOf(hy + hs, 0.8f * p.h)
-    val torso = sample(p, 0f, ty / p.h, 1f, (p.h - ty) / p.h, 16, 12)
-    val body = sub(torso, 16, 4, 0, 8, 12)
-    val rArm = sub(torso, 16, 0, 0, 4, 12)
-    val lArm = sub(torso, 16, 12, 0, 4, 12)
-    val pants = darken(avg(body.copyOfRange(80, 96)), 0.7f)
-    val leg = IntArray(4 * 12) { pants }
-    return build(head, body, rArm, lArm, leg, leg)
+    val torso = sample(p, 0f, ty / p.h, 1f, (p.h - ty) / p.h, 16 * s, 12 * s)
+    val body = sub(torso, 16 * s, 4 * s, 0, 8 * s, 12 * s)
+    val rArm = sub(torso, 16 * s, 0, 0, 4 * s, 12 * s)
+    val lArm = sub(torso, 16 * s, 12 * s, 0, 4 * s, 12 * s)
+    val bottom = body.copyOfRange(body.size - 2 * s * 8 * s, body.size)
+    val pants = darken(avg(bottom), 0.7f)
+    val leg = IntArray(4 * s * 12 * s) { pants }
+    return build(s, head, body, rArm, lArm, leg, leg)
 }
 
 // Boydan karakter: resim 16x32'lik figüre bölünür
-fun fullBody(p: Pix, px: Float, py: Float, zoom: Float): Bitmap {
+fun fullBody(p: Pix, s: Int, px: Float, py: Float, zoom: Float): Bitmap {
     val rh = minOf(p.h.toFloat(), 2f * p.w) / zoom
     val rw = rh / 2f
     val x0 = (p.w - rw) * (px + 1f) / 2f
     val y0 = (p.h - rh) * (py + 1f) / 2f
-    val g = sample(p, x0 / p.w, y0 / p.h, rw / p.w, rh / p.h, 16, 32)
+    val g = sample(p, x0 / p.w, y0 / p.h, rw / p.w, rh / p.h, 16 * s, 32 * s)
+    val rowW = 16 * s
     return build(
-        sub(g, 16, 4, 0, 8, 8),
-        sub(g, 16, 4, 8, 8, 12),
-        sub(g, 16, 0, 8, 4, 12),
-        sub(g, 16, 12, 8, 4, 12),
-        sub(g, 16, 4, 20, 4, 12),
-        sub(g, 16, 8, 20, 4, 12)
+        s,
+        sub(g, rowW, 4 * s, 0, 8 * s, 8 * s),
+        sub(g, rowW, 4 * s, 8 * s, 8 * s, 12 * s),
+        sub(g, rowW, 0, 8 * s, 4 * s, 12 * s),
+        sub(g, rowW, 12 * s, 8 * s, 4 * s, 12 * s),
+        sub(g, rowW, 4 * s, 20 * s, 4 * s, 12 * s),
+        sub(g, rowW, 8 * s, 20 * s, 4 * s, 12 * s)
     )
 }
 
 fun frontPreview(skin: Bitmap): Bitmap {
-    val out = Bitmap.createBitmap(16, 32, Bitmap.Config.ARGB_8888)
+    val s = skin.width / 64
+    val out = Bitmap.createBitmap(16 * s, 32 * s, Bitmap.Config.ARGB_8888)
     fun copy(sx: Int, sy: Int, w: Int, h: Int, dx: Int, dy: Int) {
-        for (y in 0 until h) for (x in 0 until w) {
-            out.setPixel(dx + x, dy + y, skin.getPixel(sx + x, sy + y))
+        for (y in 0 until h * s) for (x in 0 until w * s) {
+            out.setPixel(dx * s + x, dy * s + y, skin.getPixel(sx * s + x, sy * s + y))
         }
     }
     copy(8, 8, 8, 8, 4, 0)
@@ -221,36 +237,5 @@ fun frontPreview(skin: Bitmap): Bitmap {
 }
 
 fun backPreview(skin: Bitmap): Bitmap {
-    val out = Bitmap.createBitmap(16, 32, Bitmap.Config.ARGB_8888)
-    fun copy(sx: Int, sy: Int, w: Int, h: Int, dx: Int, dy: Int) {
-        for (y in 0 until h) for (x in 0 until w) {
-            out.setPixel(dx + x, dy + y, skin.getPixel(sx + x, sy + y))
-        }
-    }
-    copy(24, 8, 8, 8, 4, 0)
-    copy(32, 20, 8, 12, 4, 8)
-    copy(44, 52, 4, 12, 0, 8)
-    copy(52, 20, 4, 12, 12, 8)
-    copy(28, 52, 4, 12, 4, 20)
-    copy(12, 20, 4, 12, 8, 20)
-    return out
-}
-
-fun saveSkin(context: Context, skin: Bitmap): Boolean {
-    if (Build.VERSION.SDK_INT < 29) return false
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, "skin_${System.currentTimeMillis()}.png")
-        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SkinMaker")
-    }
-    val uri = context.contentResolver.insert(
-        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
-    ) ?: return false
-    return try {
-        context.contentResolver.openOutputStream(uri)?.use {
-            skin.compress(Bitmap.CompressFormat.PNG, 100, it)
-        } ?: false
-    } catch (e: Exception) {
-        false
-    }
-}
+    val s = skin.width / 64
+    val out = Bitmap.createBitm
