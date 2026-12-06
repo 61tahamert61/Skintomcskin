@@ -23,9 +23,7 @@ fun loadBitmap(context: Context, uri: Uri): Bitmap? = try {
     if (Build.VERSION.SDK_INT >= 28) {
         ImageDecoder.decodeBitmap(
             ImageDecoder.createSource(context.contentResolver, uri)
-        ) { decoder, _, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
+        ) { decoder, _, _ -> decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
     } else {
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
     }
@@ -48,7 +46,6 @@ fun toPix(b: Bitmap): Pix {
     return Pix(sb.width, sb.height, d)
 }
 
-// Kaynak resmin bir bölgesini tw x th piksele indirger (alfa ağırlıklı ortalama)
 fun sample(p: Pix, fx: Float, fy: Float, fw: Float, fh: Float, tw: Int, th: Int): IntArray {
     val out = IntArray(tw * th)
     for (ty in 0 until th) for (tx in 0 until tw) {
@@ -104,7 +101,6 @@ fun put(skin: Bitmap, x: Int, y: Int, w: Int, h: Int, c: IntArray) {
     for (j in 0 until h) for (i in 0 until w) skin.setPixel(x + i, y + j, c[j * w + i])
 }
 
-// Minecraft kutu yerleşimi (64'lük birimlerle verilir, s ile ölçeklenir)
 fun box(
     skin: Bitmap, s: Int, ox: Int, oy: Int, w: Int, d: Int, h: Int,
     front: IntArray, other: Int
@@ -123,7 +119,6 @@ fun mirrorFace(skin: Bitmap, sx: Int, sy: Int, dx: Int, dy: Int, w: Int, h: Int)
     }
 }
 
-// Sağ uzvu aynalayıp sol uzva kopyalar (eski 64x32 -> 64x64 dönüşümü)
 fun mirrorBox(
     skin: Bitmap, s: Int, ox: Int, oy: Int, nx: Int, ny: Int, w: Int, d: Int, h: Int
 ) {
@@ -152,17 +147,15 @@ fun build(
     return skin
 }
 
-// s = 1 -> 64x64, s = 2 -> 128x128
+// s: 1 = 64, 2 = 128, 4 = 256, 8 = 512
 fun makeSkin(
     src: Bitmap, p: Pix, mode: Mode, px: Float, py: Float, zoom: Float, s: Int = 2
-): Bitmap? =
-    when (mode) {
-        Mode.SKIN -> portSkin(src, s)
-        Mode.PORTRE -> portrait(p, s, px, py, zoom)
-        Mode.BOYDAN -> fullBody(p, s, px, py, zoom)
-    }
+): Bitmap? = when (mode) {
+    Mode.SKIN -> portSkin(src, s)
+    Mode.PORTRE -> portrait(p, s, px, py, zoom)
+    Mode.BOYDAN -> fullBody(p, s, px, py, zoom)
+}
 
-// Başka bir skin dosyasını olduğu gibi taşır
 fun portSkin(src: Bitmap, s: Int): Bitmap? {
     val w = src.width
     val h = src.height
@@ -183,7 +176,6 @@ fun portSkin(src: Bitmap, s: Int): Bitmap? {
     return skin
 }
 
-// Kişi fotoğrafı: kafa kutusu + altındaki gövde
 fun portrait(p: Pix, s: Int, px: Float, py: Float, zoom: Float): Bitmap {
     val hs = minOf(0.62f * p.w, 0.45f * p.h) / zoom
     val hx = (p.w - hs) * (px + 1f) / 2f
@@ -200,7 +192,6 @@ fun portrait(p: Pix, s: Int, px: Float, py: Float, zoom: Float): Bitmap {
     return build(s, head, body, rArm, lArm, leg, leg)
 }
 
-// Boydan karakter: resim 16x32'lik figüre bölünür
 fun fullBody(p: Pix, s: Int, px: Float, py: Float, zoom: Float): Bitmap {
     val rh = minOf(p.h.toFloat(), 2f * p.w) / zoom
     val rw = rh / 2f
@@ -219,23 +210,45 @@ fun fullBody(p: Pix, s: Int, px: Float, py: Float, zoom: Float): Bitmap {
     )
 }
 
-fun frontPreview(skin: Bitmap): Bitmap {
+fun preview(skin: Bitmap, back: Boolean): Bitmap {
     val s = skin.width / 64
     val out = Bitmap.createBitmap(16 * s, 32 * s, Bitmap.Config.ARGB_8888)
-    fun copy(sx: Int, sy: Int, w: Int, h: Int, dx: Int, dy: Int) {
+    val src = if (back) intArrayOf(24, 8, 32, 20, 44, 52, 52, 20, 28, 52, 12, 20)
+    else intArrayOf(8, 8, 20, 20, 44, 20, 36, 52, 4, 20, 20, 52)
+    val dst = intArrayOf(4, 0, 8, 8, 4, 8, 8, 12, 0, 8, 4, 12, 12, 8, 4, 12, 4, 20, 4, 12, 8, 20, 4, 12)
+    for (i in 0 until 6) {
+        val sx = src[i * 2]
+        val sy = src[i * 2 + 1]
+        val dx = dst[i * 4]
+        val dy = dst[i * 4 + 1]
+        val w = dst[i * 4 + 2]
+        val h = dst[i * 4 + 3]
         for (y in 0 until h * s) for (x in 0 until w * s) {
             out.setPixel(dx * s + x, dy * s + y, skin.getPixel(sx * s + x, sy * s + y))
         }
     }
-    copy(8, 8, 8, 8, 4, 0)
-    copy(20, 20, 8, 12, 4, 8)
-    copy(44, 20, 4, 12, 0, 8)
-    copy(36, 52, 4, 12, 12, 8)
-    copy(4, 20, 4, 12, 4, 20)
-    copy(20, 52, 4, 12, 8, 20)
     return out
 }
 
-fun backPreview(skin: Bitmap): Bitmap {
-    val s = skin.width / 64
-    val out = Bitmap.createBitm
+fun frontPreview(skin: Bitmap): Bitmap = preview(skin, false)
+
+fun backPreview(skin: Bitmap): Bitmap = preview(skin, true)
+
+fun saveSkin(context: Context, skin: Bitmap): Boolean {
+    if (Build.VERSION.SDK_INT < 29) return false
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "skin_${skin.width}_${System.currentTimeMillis()}.png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SkinMaker")
+    }
+    val uri = context.contentResolver.insert(
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+    ) ?: return false
+    return try {
+        context.contentResolver.openOutputStream(uri)?.use {
+            skin.compress(Bitmap.CompressFormat.PNG, 100, it)
+        } ?: false
+    } catch (e: Exception) {
+        false
+    }
+}
